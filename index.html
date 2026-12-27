@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four Intel NICs on Renku OS</title>
+<style>
+:root { --fg:#1d1d1f; --muted:#5f6368; --line:#e3e3e3; --bg:#fff; --card:#f7f7f8; --a:#2f6fdc; --b:#e08a1e; --ok:#1e8a4c; --bad:#c0392b; }
+@media (prefers-color-scheme: dark) { :root { --fg:#ececec; --muted:#a0a4a8; --line:#333; --bg:#151517; --card:#1f1f22; --a:#6b9cf0; --b:#f0a54a; --ok:#4cc07f; --bad:#e8705f; } }
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:var(--bg); }
+main { max-width:860px; margin:0 auto; padding:48px 20px 80px; }
+h1 { font-size:2rem; line-height:1.2; margin:0 0 8px; }
+h2 { font-size:1.3rem; margin:48px 0 12px; padding-top:8px; border-top:1px solid var(--line); }
+.lede { font-size:1.15rem; color:var(--muted); margin:0 0 28px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:24px 0; }
+.tile { background:var(--card); border-radius:10px; padding:14px 16px; }
+.tile b { display:block; font-size:1.6rem; line-height:1.2; }
+.tile span { color:var(--muted); font-size:.9rem; }
+table { width:100%; border-collapse:collapse; font-size:.95rem; margin:12px 0; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { font-weight:600; color:var(--muted); font-size:.85rem; }
+td.n { text-align:right; font-variant-numeric:tabular-nums; }
+code { font:.9em ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--card); padding:1px 5px; border-radius:4px; }
+pre { background:var(--card); padding:12px 14px; border-radius:8px; overflow-x:auto; font-size:.85rem; line-height:1.5; }
+.chart { margin:16px 0 4px; }
+.row { display:grid; grid-template-columns:120px 1fr 64px; align-items:center; gap:10px; margin:6px 0; font-size:.9rem; }
+.bar { height:18px; border-radius:3px; background:var(--a); }
+.bar.in { background:var(--b); }
+.track { display:flex; gap:2px; }
+.legend { display:flex; gap:18px; font-size:.85rem; color:var(--muted); margin:4px 0 0; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+.note { color:var(--muted); font-size:.9rem; }
+.ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+a { color:var(--a); }
+footer { margin-top:56px; color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Four Intel NICs at once on Renku OS</h1>
+<p class="lede">A stress test of the Renku OS network stack with four Intel network cards carrying traffic at the same time. The drivers held up. The test turned up a TCP bug, which is now fixed in <a href="https://github.com/RenkuOS/Source/pull/2250">RenkuOS/Source#2250</a>.</p>
+
+<div class="tiles">
+  <div class="tile"><b>4 / 4</b><span>NICs attached, linked at 1 Gbit/s, got DHCP</span></div>
+  <div class="tile"><b>0</b><span>interface errors or drops in about 15 million packets</span></div>
+  <div class="tile"><b>±2%</b><span>spread between the four NICs in every test</span></div>
+  <div class="tile"><b>1 bug</b><span>found and fixed: SO_REUSEADDR in the TCP stack</span></div>
+</div>
+
+<h2>The setup</h2>
+<p>A Renku OS x86_64 virtual machine (hrev60072+3340, 2 CPUs, QEMU with KVM), installed on a 20 GB disk. It has four network cards, each a different Intel model, so the test covers more than one code path in the driver. Renku's <code>ipro1000</code> driver handles all four.</p>
+<table>
+  <tr><th>NIC</th><th>QEMU model</th><th>Chip</th><th>Interrupts</th><th>Guest address</th></tr>
+  <tr><td>0</td><td><code>e1000</code></td><td>82540EM</td><td>legacy line</td><td>10.0.2.15</td></tr>
+  <tr><td>1</td><td><code>e1000e</code></td><td>82574L</td><td>legacy line</td><td>10.0.3.15</td></tr>
+  <tr><td>2</td><td><code>igb</code></td><td>82576</td><td>MSI-X, 2 vectors</td><td>10.0.4.15</td></tr>
+  <tr><td>3</td><td><code>e1000-82545em</code></td><td>82545EM</td><td>legacy line</td><td>10.0.5.15</td></tr>
+</table>
+<p>Each card sits on its own QEMU network with its own subnet, and each host port forwards through exactly one card. That way, traffic on one port is known to use one NIC. Three of the four cards share legacy interrupt lines, which is the kind of setup worth stressing.</p>
+<p>The load came from <a href="https://github.com/esnet/iperf">iperf3</a>: one stream per NIC, all four at once, in each direction and in both directions together. Clients in the guest were bound to one NIC's address each with <code>-B</code>.</p>
+
+<h2>Results</h2>
+<p>All four streams ran for 60 seconds at the same time. Numbers are Mbit/s per NIC, as measured by the receiving side.</p>
+
+<div class="chart" role="img" aria-label="Throughput per NIC: sending about 137, receiving about 182, both ways about 72 out and 66 in Mbit/s">
+  <div class="row"><span>NIC 0 e1000</span><div class="track"><div class="bar" style="width:18.6%"></div><div class="bar in" style="width:24.7%"></div></div><span class="n">137 / 182</span></div>
+  <div class="row"><span>NIC 1 e1000e</span><div class="track"><div class="bar" style="width:18.3%"></div><div class="bar in" style="width:25.1%"></div></div><span class="n">135 / 185</span></div>
+  <div class="row"><span>NIC 2 igb</span><div class="track"><div class="bar" style="width:18.9%"></div><div class="bar in" style="width:24.3%"></div></div><span class="n">139 / 179</span></div>
+  <div class="row"><span>NIC 3 82545EM</span><div class="track"><div class="bar" style="width:18.8%"></div><div class="bar in" style="width:24.7%"></div></div><span class="n">138 / 182</span></div>
+</div>
+<div class="legend"><span><i style="background:var(--a)"></i>guest sending</span><span><i style="background:var(--b)"></i>guest receiving</span></div>
+
+<table>
+  <tr><th>Test (all four NICs at once)</th><th class="n">NIC 0</th><th class="n">NIC 1</th><th class="n">NIC 2</th><th class="n">NIC 3</th><th class="n">Total</th></tr>
+  <tr><td>Guest sending, 60 s</td><td class="n">137</td><td class="n">135</td><td class="n">139</td><td class="n">138</td><td class="n">549</td></tr>
+  <tr><td>Guest receiving, 60 s</td><td class="n">182</td><td class="n">185</td><td class="n">179</td><td class="n">182</td><td class="n">728</td></tr>
+  <tr><td>Both ways, 60 s (out / in)</td><td class="n">72 / 66</td><td class="n">72 / 66</td><td class="n">73 / 66</td><td class="n">72 / 66</td><td class="n">553</td></tr>
+  <tr><td>Host to guest servers, after the fix, 20 s</td><td class="n">196</td><td class="n">200</td><td class="n">191</td><td class="n">196</td><td class="n">783</td></tr>
+</table>
+
+<p><b>What this shows:</b></p>
+<ul>
+  <li><b>Fair sharing.</b> The four NICs split the bandwidth evenly in every direction, whether they use MSI-X or shared legacy interrupts. No card starved another.</li>
+  <li><b>No errors.</b> Across about 15 million packets, the interface counters showed no errors and no drops, and the kernel log stayed quiet. No stream stalled: its slowest one-second interval stayed within about 30% of its average.</li>
+</ul>
+<p class="note">The totals are a limit of the test, not of the hardware or of Renku. QEMU's user-mode networking runs in one host thread and tops out around 550–800 Mbit/s for all four cards together. These numbers say how evenly and how cleanly the stack handles four cards, not how fast real gigabit cards would go.</p>
+
+<h2>The bug it found</h2>
+<p>The first round of tests went well, then the guest's iperf3 servers started dying: each one exited after its first test, and later clients got <code>unable to receive control message - port may not be available</code>.</p>
+<p>The cause was in the TCP stack, in <code>EndpointManager::_BindToAddress()</code>. An iperf3 server bound to one address (<code>iperf3 -s -B &lt;address&gt;</code>) closes its listener after each test and binds the port again, with <code>SO_REUSEADDR</code>. Renku refused that bind with <code>EADDRINUSE</code> whenever any connection on the same address and port was still open, or still closing in <code>FIN_WAIT_2</code>. So the server lost its port and exited.</p>
+<p>The fix follows FreeBSD: with <code>SO_REUSEADDR</code>, only a listening socket on the same address refuses the bind. A bind without the flag still fails beside any connection, and the existing checks still prevent a second listener or a duplicate connection, so traffic can't be taken over.</p>
+<pre>  if ((endpoint-&gt;socket-&gt;options &amp; SO_REUSEADDR) == 0)
+      return EADDRINUSE;
+
+<span style="color:var(--bad)">- if (userState != TIME_WAIT &amp;&amp; userState != CLOSED)</span>
+<span style="color:var(--ok)">+ if (userState == LISTEN)</span>
+      return EADDRINUSE;</pre>
+<p class="note">The whole change in the stack, apart from a comment. The pull request also adds the regression test.</p>
+<table>
+  <tr><th></th><th>Before the fix</th><th>After the fix</th></tr>
+  <tr><td>New regression test, <code>tcp_reuseaddr_rebind_test</code></td><td class="bad">fails</td><td class="ok">passes</td></tr>
+  <tr><td>iperf3 servers, repeated tests on every NIC</td><td class="bad">exit after the first test</td><td class="ok">three rounds per NIC, plus a four-NIC round, all servers stay up</td></tr>
+</table>
+<p>Status: <a href="https://github.com/RenkuOS/Source/pull/2250">RenkuOS/Source#2250</a> is open and ready for review. It was audited and reviewed before leaving draft, and its CI is green.</p>
+
+<h2>Not covered</h2>
+<ul>
+  <li><b>Real hardware.</b> Every card here was emulated by QEMU. Real Intel NICs, with real interrupt timing and real gigabit speeds, weren't tested.</li>
+  <li><b>Routing.</b> Each NIC got its own default route from DHCP, all at the same priority. The tests bound each stream to one address, so they don't show how Renku picks a route when nothing is bound.</li>
+  <li><b>Other drivers.</b> Only Intel cards and the <code>ipro1000</code> driver were tested.</li>
+</ul>
+
+<h2>Running it yourself</h2>
+<p>The QEMU part of the setup, one block per card. Repeat with <code>net1</code>–<code>net3</code>, the next subnet, and the other models (<code>e1000e</code>, <code>igb</code>, <code>e1000-82545em</code>):</p>
+<pre>qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 4096 \
+  -drive file=disk.img,format=raw,if=none,id=hd0 \
+  -device ahci,id=ahci -device ide-hd,drive=hd0,bus=ahci.0 \
+  -netdev user,id=net0,net=10.0.2.0/24,hostfwd=tcp:127.0.0.1:5301-:5201 \
+  -device e1000,netdev=net0 \
+  ...</pre>
+<p>Then start one server per NIC in the guest, and run the four clients at once from the host:</p>
+<pre># in the guest
+for i in 2 3 4 5; do iperf3 -s -B 10.0.$i.15 -D; done
+
+# on the host
+for p in 5301 5302 5303 5304; do iperf3 -c 127.0.0.1 -p $p -t 60 &amp; done; wait</pre>
+
+<footer>Tested December 2026 on Renku OS hrev60072+3340 with iperf3 3.22.1.</footer>
+</main>
+</body>
+</html>
