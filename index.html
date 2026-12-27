@@ -40,13 +40,13 @@ footer { margin-top:56px; color:var(--muted); font-size:.85rem; }
 <main>
 
 <h1>Four Intel NICs at once on Renku OS</h1>
-<p class="lede">A stress test of the Renku OS network stack with four Intel network cards carrying traffic at the same time. The drivers held up. The test turned up a TCP bug, which is now fixed in <a href="https://github.com/RenkuOS/Source/pull/2250">RenkuOS/Source#2250</a>.</p>
+<p class="lede">A stress test of the Renku OS network stack with four Intel network cards carrying traffic at the same time. The drivers held up. The test turned up a TCP bug. A fix is waiting for review in <a href="https://github.com/RenkuOS/Source/pull/2250">RenkuOS/Source#2250</a>.</p>
 
 <div class="tiles">
   <div class="tile"><b>4 / 4</b><span>NICs attached, linked at 1 Gbit/s, got DHCP</span></div>
   <div class="tile"><b>0</b><span>interface errors or drops in about 15 million packets</span></div>
-  <div class="tile"><b>±2%</b><span>spread between the four NICs in every test</span></div>
-  <div class="tile"><b>1 bug</b><span>found and fixed: SO_REUSEADDR in the TCP stack</span></div>
+  <div class="tile"><b>about ±2%</b><span>spread between the four NICs in every test</span></div>
+  <div class="tile"><b>1 bug</b><span>found, fix in review: SO_REUSEADDR in the TCP stack</span></div>
 </div>
 
 <h2>The setup</h2>
